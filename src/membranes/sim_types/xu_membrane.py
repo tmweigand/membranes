@@ -5,8 +5,6 @@ from ..regions import make_region_bounds
 
 class XuMembrane:
 
-    oxygen_type = 10
-
     cutoffs = np.linspace(3.0, 4.0, 10)
 
     initial_iteration = 100005000
@@ -39,6 +37,8 @@ class CVFF_9_SS(XuMembrane):
         (65.80597,247.00644)
 
     """
+
+    oxygen_type = 10
 
     box = [[0, 48.047298], [0, 48.047298], [65.80597, 247.00644]]
 
@@ -74,6 +74,8 @@ class CVFF_20_SS(XuMembrane):
 
     """
 
+    oxygen_type = 10
+
     box = [[0, 48.102001], [0, 48.102001], [69.37631, 394.98597]]
 
     membrane_min = 200  # Guess
@@ -107,6 +109,8 @@ class GAFF_9_SS(XuMembrane):
         (125.30069,203.47569)
     """
 
+    oxygen_type = 1
+
     box = [[0, 48.047298431396484], [0, 48.047298431396484], [125.30069, 203.47569]]
 
     membrane_min = 140  # Guess
@@ -139,6 +143,8 @@ class OPLS_9_SS(XuMembrane):
         (0.32448,48.03909)
         (118.62378,201.37071)
     """
+
+    oxygen_type = 1
 
     box = [[0, 48.0469970703125], [0, 48.0469970703125], [118.62378, 201.37071]]
 

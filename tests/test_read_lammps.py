@@ -128,7 +128,7 @@ def test_select_atoms_by_type():
 def test_read_lammps_file(monkeypatch):
 
     file = "pressuredata.750000"
-    config = object()
+    config = SimpleNamespace(sim=SimpleNamespace(input_type="LAMMPS.dump"))
     extract_atom = 1
 
     atom_data = {"positions": np.array([[1, 2, 3]])}
