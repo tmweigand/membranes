@@ -14,6 +14,6 @@ PRESSURE=100           # Pressure in bar, other parameters can be modified in ..
 
 module load lammps/20240929-4
 
-python3 ../Input/water.py --forcefield "$FORCEFIELD" --pressure "$PRESSURE" --output "../Output/${FORCEFIELD}/${PRESSURE}bar"
+srun python3 ../Input/water.py --forcefield "$FORCEFIELD" --pressure "$PRESSURE" --output "../Output/${FORCEFIELD}/${PRESSURE}bar"
 
 echo "Simulation completed"

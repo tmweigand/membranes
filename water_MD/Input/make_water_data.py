@@ -3,36 +3,24 @@
 import argparse
 import os
 
-
-def get_forcefield_parameters(forcefield):
-    if forcefield == "riley":
-        return {
-            "charges": (-0.84844, 0.42422, 0.42422),
-            "masses": (16.000000, 1.008000),
-        }
-
-    if forcefield == "tip3p_orig":
-        return {
-            "charges": (-0.834, 0.417, 0.417),
-            "masses": (15.9994, 1.00800),
-        }
-
-    raise ValueError("Unsupported force field: {}".format(forcefield))
+from water_parameters import forcefield_parameters
 
 
 def write_water_data(output_file, forcefield):
-    n_side = 10  ### n_atoms = n_side^3 = 1000, can be modified to have a bigger system but box_length should also be changed.
-    box_length = (
-        31.1  ### Box length changes should be based on the density of the water.
-    )
+    n_water = 1000
+    n_side = 10
+    box_length = 31.1
     spacing = box_length / n_side
+
+    parameters = forcefield_parameters[forcefield]
+
+    q_o = parameters["charge_o"]
+    q_h1 = parameters["charge_h"]
+    q_h2 = parameters["charge_h"]
 
     oxygen = (0.0, 0.0, 0.0)
     hydrogen_1 = (1.100, 0.023, -0.026)
     hydrogen_2 = (-0.399, -0.686, 0.762)
-
-    params = get_forcefield_parameters(forcefield)
-    q_o, q_h1, q_h2 = params["charges"]
 
     atoms = []
     bonds = []
@@ -71,8 +59,7 @@ def write_water_data(output_file, forcefield):
                 molecule_id += 1
 
     output_file = os.path.abspath(output_file)
-    output_dir = os.path.dirname(output_file)
-    os.makedirs(output_dir, exist_ok=True)
+    os.makedirs(os.path.dirname(output_file), exist_ok=True)
 
     with open(output_file, "w") as f:
         f.write("Water system generated for {}\n\n".format(forcefield))
@@ -113,18 +100,16 @@ def write_water_data(output_file, forcefield):
 
 def main():
     parser = argparse.ArgumentParser()
-
     parser.add_argument(
         "--forcefield",
         required=True,
-        choices=("riley", "tip3p_orig"),
+        choices=forcefield_parameters.keys(),
     )
     parser.add_argument("--output", required=True)
 
     args = parser.parse_args()
 
     write_water_data(args.output, args.forcefield)
-
     print("Wrote {} data file: {}".format(args.forcefield, args.output))
 
 

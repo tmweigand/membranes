@@ -2,75 +2,42 @@
 
 import argparse
 import os
-import subprocess
-import sys
+from mpi4py import MPI
+from lammps import lammps
 
-# Simulation settings
-temperature = 300
-equil_steps = 250000
-production_steps = 1000000
-dump_frequency = 1000
-
-input_dir = os.path.dirname(os.path.abspath(__file__))
-
-forcefields = {
-    "riley": {
-        "pair_style": "lj/charmm/coul/long",
-        "mass_o": 16.000000,
-        "mass_h": 1.008000,
-        "epsilon_o": 0.155865,
-        "sigma_o": 3.178,
-        "epsilon_h": 0.0,
-        "sigma_h": 0.0,
-        "bond_k": 450.0,
-        "bond_r0": 1.0118,
-        "angle_k": 55.0,
-        "angle_theta": 108.15,
-    },
-    "tip3p_orig": {
-        "pair_style": "lj/cut/coul/long",
-        "mass_o": 15.9994,
-        "mass_h": 1.00800,
-        "epsilon_o": 0.1521,
-        "sigma_o": 3.1507,
-        "epsilon_h": 0.0,
-        "sigma_h": 1.0,
-        "bond_k": 450.0,
-        "bond_r0": 0.9572,
-        "angle_k": 55.0,
-        "angle_theta": 104.52,
-    },
-}
+from water_parameters import forcefield_parameters, simulation_parameters
 
 parser = argparse.ArgumentParser()
+parser.add_argument("--forcefield", required=True, choices=forcefield_parameters.keys())
 parser.add_argument(
-    "--forcefield",
-    required=True,
-    choices=("riley", "tip3p_orig"),
+    "--pressure", type=float, default=simulation_parameters["pressure_bar"]
 )
-parser.add_argument("--pressure", required=True, type=float)
 parser.add_argument("--output", required=True)
 args = parser.parse_args()
 
-# Select forcefield parameters
-parameters = forcefields[args.forcefield]
+parameters = forcefield_parameters[args.forcefield]
 
-# Prepare output directory
 output_dir = os.path.abspath(args.output)
 os.makedirs(output_dir, exist_ok=True)
 
 data_file = os.path.join(output_dir, "water.data")
-in_file = os.path.join(input_dir, "in.water")
-data_generator = os.path.join(input_dir, "make_water_data.py")
+equilibrated_file = os.path.join(output_dir, "water_equilibrated.data")
+final_file = os.path.join(output_dir, "water_final.data")
+restart_file = os.path.join(output_dir, "water_final.restart")
+trajectory_file = os.path.join(output_dir, "traj.lammpstrj")
+log_file = os.path.join(output_dir, "log.lammps")
+thermo_file = os.path.join(output_dir, "thermo.dat")
 
-# Convert pressure from bar to atm,
-pressure_atm = args.pressure * 0.986923
+pressure_atm = args.pressure * simulation_parameters["pressure_conversion"]
 
-# Generate the initial water data file
+# Generate the initial water configuration.
+import subprocess
+import sys
+
 subprocess.run(
     [
         sys.executable,
-        data_generator,
+        os.path.join(os.path.dirname(__file__), "make_water_data.py"),
         "--forcefield",
         args.forcefield,
         "--output",
@@ -79,32 +46,193 @@ subprocess.run(
     check=True,
 )
 
-# LAMMPS variables
-variables = {
-    "forcefield": args.forcefield,
-    "output": output_dir,
-    "data": data_file,
-    "pair_style": parameters["pair_style"],
-    "mass_o": parameters["mass_o"],
-    "mass_h": parameters["mass_h"],
-    "epsilon_o": parameters["epsilon_o"],
-    "sigma_o": parameters["sigma_o"],
-    "epsilon_h": parameters["epsilon_h"],
-    "sigma_h": parameters["sigma_h"],
-    "bond_k": parameters["bond_k"],
-    "bond_r0": parameters["bond_r0"],
-    "angle_k": parameters["angle_k"],
-    "angle_theta": parameters["angle_theta"],
-    "temperature": temperature,
-    "pressure_atm": pressure_atm,
-    "equil_steps": equil_steps,
-    "production_steps": production_steps,
-    "dump_frequency": dump_frequency,
-}
+# Initialize MPI enabled LAMMPS through its Python interface.
+comm = MPI.COMM_WORLD
+rank = comm.Get_rank()
+size = comm.Get_size()
+if rank == 0:
+    print(f"Running LAMMPS with {size} MPI ranks")
 
-command = ["srun", "lmp", "-in", in_file]
+lmp = lammps(comm=comm, cmdargs=["-log", log_file])
 
-for key, value in variables.items():
-    command.extend(["-var", key, str(value)])
+lmp.command("units real")
+lmp.command("atom_style full")
+lmp.command("boundary p p p")
+lmp.command("newton off")
+lmp.command(f"read_data {data_file}")
 
-subprocess.run(command, check=True, cwd=output_dir)
+lmp.command(f"mass 1 {parameters['mass_o']}")
+lmp.command(f"mass 2 {parameters['mass_h']}")
+
+# Forcefield-specific pair style and settings.
+pair_style = parameters["pair_style"]
+pair_cutoffs = " ".join(str(value) for value in parameters["pair_cutoffs"])
+
+lmp.command(f"pair_style {pair_style} {pair_cutoffs}")
+lmp.command(f"pair_modify mix {parameters['pair_mix']}")
+lmp.command(f"special_bonds {parameters['special_bonds']}")
+
+lmp.command("kspace_style pppm 1.0e-4")
+lmp.command("kspace_modify diff ad")
+
+lmp.command("bond_style harmonic")
+lmp.command("angle_style harmonic")
+
+lmp.command(f"pair_coeff 1 1 {parameters['epsilon_o']} {parameters['sigma_o']}")
+lmp.command(f"pair_coeff 2 2 {parameters['epsilon_h']} {parameters['sigma_h']}")
+
+lmp.command(f"bond_coeff 1 {parameters['bond_k']} {parameters['bond_r0']}")
+lmp.command(f"angle_coeff 1 {parameters['angle_k']} {parameters['angle_theta']}")
+
+lmp.command("dielectric 1.0")
+lmp.command("neighbor 4.0 bin")
+lmp.command("neigh_modify delay 0 every 1 check yes")
+
+lmp.command(f"timestep {simulation_parameters['timestep_fs']}")
+
+lmp.command(f"thermo {simulation_parameters['thermo_frequency']}")
+lmp.command("thermo_style custom step temp press density pe ke etotal")
+lmp.command("thermo_modify flush yes")
+
+# Initial minimization.
+lmp.command("min_style cg")
+lmp.command("minimize 1.0e-6 1.0e-8 1000 10000")
+
+# Velocity initialization and molecular constraints.
+lmp.command(
+    f"velocity all create {simulation_parameters['temperature']} 4928459 "
+    "mom yes rot yes dist gaussian"
+)
+lmp.command("fix shake all shake 1.0e-4 20 0 b 1 a 1")
+
+# NPT equilibration.
+lmp.command(
+    f"fix npt all npt temp {simulation_parameters['temperature']} "
+    f"{simulation_parameters['temperature']} 100.0 "
+    f"iso {pressure_atm} {pressure_atm} 1000.0"
+)
+
+# Write thermo output.
+lmp.command(f"variable temp_now equal temp")
+lmp.command(f"variable press_now equal press")
+lmp.command(f"variable density_now equal density")
+lmp.command(f"variable pe_now equal pe")
+lmp.command(f"variable ke_now equal ke")
+lmp.command(f"variable etotal_now equal etotal")
+
+lmp.command(
+    f"fix thermo_out all ave/time 100 10 1000 "
+    "v_temp_now v_press_now v_density_now v_pe_now v_ke_now "
+    f"v_etotal_now file {thermo_file}"
+)
+
+# Equilibrate until density converges.
+chunk_steps = simulation_parameters["chunk_steps"]
+min_steps = simulation_parameters["min_equilibration_steps"]
+max_steps = simulation_parameters["max_equilibration_steps"]
+tolerance = simulation_parameters["density_relative_tolerance"]
+required_consecutive = simulation_parameters["consecutive_converged_chunks"]
+
+equilibration_steps = 0
+previous_density = None
+converged_chunks = 0
+equilibrated = False
+
+print("Starting density-based equilibration")
+
+while equilibration_steps < max_steps:
+    lmp.command(f"run {chunk_steps}")
+
+    equilibration_steps += chunk_steps
+    density = lmp.get_thermo("density")
+
+    print(
+        f"Equilibration steps: {equilibration_steps}, " f"density: {density:.6f} g/cm^3"
+    )
+
+    if previous_density is not None and equilibration_steps >= min_steps:
+        relative_change = abs(density - previous_density) / abs(previous_density)
+
+        if relative_change < tolerance:
+            converged_chunks += 1
+        else:
+            converged_chunks = 0
+
+        print(
+            f"Density relative change: {relative_change:.6e}, "
+            f"consecutive converged chunks: {converged_chunks}"
+        )
+
+        if converged_chunks >= required_consecutive:
+            equilibrated = True
+            break
+
+    previous_density = density
+
+if not equilibrated:
+    print("WARNING: Density did not converge before maximum equilibration steps.")
+    # lmp.close()
+    # exit(1)
+
+lmp.command(f"write_data {equilibrated_file}")
+
+# Production run, using the same density-convergence criterion.
+min_production_steps = simulation_parameters["min_production_steps"]
+max_production_steps = simulation_parameters["max_production_steps"]
+
+lmp.command(
+    f"dump trajectory all custom {simulation_parameters['dump_frequency']} "
+    f"{trajectory_file} id mol type q x y z xu yu zu ix iy iz"
+)
+lmp.command("dump_modify trajectory sort id")
+
+production_steps = 0
+previous_density = None
+converged_chunks = 0
+production_converged = False
+
+print("Starting production")
+
+while production_steps < max_production_steps:
+    lmp.command(f"run {chunk_steps}")
+
+    production_steps += chunk_steps
+    density = lmp.get_thermo("density")
+
+    print(f"Production steps: {production_steps}, " f"density: {density:.6f} g/cm^3")
+
+    if previous_density is not None and production_steps >= min_production_steps:
+        relative_change = abs(density - previous_density) / abs(previous_density)
+
+        if relative_change < tolerance:
+            converged_chunks += 1
+        else:
+            converged_chunks = 0
+
+        print(
+            f"Density relative change: {relative_change:.6e}, "
+            f"consecutive converged chunks: {converged_chunks}"
+        )
+
+        if converged_chunks >= required_consecutive:
+            production_converged = True
+            break
+
+    previous_density = density
+
+if not production_converged:
+    print("WARNING: Production density did not converge before the maximum steps.")
+
+# Save final configuration.
+lmp.command("undump trajectory")
+lmp.command("unfix npt")
+lmp.command("unfix thermo_out")
+
+lmp.command(f"write_data {final_file}")
+lmp.command(f"write_restart {restart_file}")
+
+print(f"Equilibration steps: {equilibration_steps}")
+print(f"Production steps: {production_steps}")
+print(f"Final density: {lmp.get_thermo('density'):.6f} g/cm^3")
+
+lmp.close()
