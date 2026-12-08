@@ -137,7 +137,12 @@ def test_summary():
     stats = membranes.analysis.CoordinationStats(cutoff)
     stats.update(positions, pos_ids)
     assert stats.summary() == {
-        (4.0, "all"): {"count": 4, "mean": 1.5, "std": np.sqrt(0.75)}
+        (4.0, "all"): {
+            "count": 4,
+            "mean": 1.5,
+            "std": np.sqrt(0.75),
+            "sem": np.sqrt(0.75) / np.sqrt(4),
+        }
     }
 
     cutoff = [4.0, 10.0]
@@ -154,12 +159,17 @@ def test_summary():
     stats.update(positions, pos_ids)
 
     assert stats.summary() == {
-        (4.0, "region1"): {"count": 3, "mean": 2.0, "std": 0.0},
-        (4.0, "region2"): {"count": 1, "mean": 0.0, "std": 0.0},
-        (4.0, "unassigned"): {"count": 0, "mean": np.nan, "std": np.nan},
-        (10.0, "region1"): {"count": 3, "mean": 3.0, "std": 0.0},
-        (10.0, "region2"): {"count": 1, "mean": 3.0, "std": 0.0},
-        (10.0, "unassigned"): {"count": 0, "mean": np.nan, "std": np.nan},
+        (4.0, "region1"): {"count": 3, "mean": 2.0, "std": 0.0, "sem": 0.0},
+        (4.0, "region2"): {"count": 1, "mean": 0.0, "std": 0.0, "sem": 0.0},
+        (4.0, "unassigned"): {"count": 0, "mean": np.nan, "std": np.nan, "sem": np.nan},
+        (10.0, "region1"): {"count": 3, "mean": 3.0, "std": 0.0, "sem": 0.0},
+        (10.0, "region2"): {"count": 1, "mean": 3.0, "std": 0.0, "sem": 0.0},
+        (10.0, "unassigned"): {
+            "count": 0,
+            "mean": np.nan,
+            "std": np.nan,
+            "sem": np.nan,
+        },
     }
 
 

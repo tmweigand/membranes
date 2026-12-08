@@ -67,10 +67,15 @@ class CoordinationStats(CoordinationNumber):
     def _summary(self, data):
         count = data["count"]
         if count == 0:
-            return {"count": 0, "mean": np.nan, "std": np.nan}
+            return {"count": 0, "mean": np.nan, "std": np.nan, "sem": np.nan}
         mean = data["sum"] / count
         variance = max(data["sum_sq"] / count - mean**2, 0.0)
-        return {"count": count, "mean": mean, "std": float(np.sqrt(variance))}
+        return {
+            "count": count,
+            "mean": mean,
+            "std": float(np.sqrt(variance)),
+            "sem": float(np.sqrt(variance) / np.sqrt(count)),
+        }
 
     def distribution(self):
         return {key: self._distribution(data) for key, data in self._data.items()}

@@ -89,7 +89,7 @@ class CoordinationWriter:
                     continue
                 x = np.array([c for c, _ in pts])
                 mean = np.array([s["mean"] for _, s in pts])
-                std = np.array([s["std"] for _, s in pts])
+                sem = np.array([s["sem"] for _, s in pts])
 
                 ax.plot(
                     x,
@@ -101,7 +101,7 @@ class CoordinationWriter:
                     label=region,
                 )
                 ax.fill_between(
-                    x, mean - std, mean + std, color=colors[region], alpha=0.15, lw=0
+                    x, mean - sem, mean + sem, color=colors[region], alpha=0.15, lw=0
                 )
 
             ax.set_xlabel("Cutoff (Å)")
@@ -153,7 +153,7 @@ class CoordinationWriter:
                         color=colors[region],
                         label=(
                             f"{region}  (mean={s['mean']:.2f}, "
-                            f"SD={s['std']:.2f}, N={s['count']:,})"
+                            f"SE={s['sem']:.2f}, N={s['count']:,})"
                         ),
                     )
                     ax.axvline(s["mean"], color=colors[region], ls="--", lw=1.1)
@@ -179,7 +179,7 @@ class CoordinationWriter:
                 )
 
     def _plot_distributions(self):
-        """Individual (cutoff, region) histograms with mean/SD annotation."""
+        """Individual (cutoff, region) histograms with mean/SE annotation."""
         plot_dir = self.plots_dir + "/individual_distributions"
         os.makedirs(plot_dir, exist_ok=True)
 
@@ -200,7 +200,7 @@ class CoordinationWriter:
                 ax.bar(cn, p, width=0.8, color=colors[region], alpha=0.85)
                 ax.axvline(s["mean"], color="k", ls="--", lw=1.2)
                 ax.axvspan(
-                    s["mean"] - s["std"], s["mean"] + s["std"], color="k", alpha=0.07
+                    s["mean"] - s["sem"], s["mean"] + s["sem"], color="k", alpha=0.07
                 )
 
                 ax.set_title(f"Cutoff {cutoff:.2f} Å, region {region}")
@@ -210,7 +210,7 @@ class CoordinationWriter:
                 ax.text(
                     0.97,
                     0.95,
-                    f"mean = {s['mean']:.2f}\nSD = {s['std']:.2f}\nN = {s['count']:,}",
+                    f"mean = {s['mean']:.2f}\nSE = {s['sem']:.2f}\nN = {s['count']:,}",
                     transform=ax.transAxes,
                     ha="right",
                     va="top",
@@ -225,8 +225,91 @@ class CoordinationWriter:
                     ),
                 )
 
+    def _region_data(self, cutoff):
+        """Get CN statistics ordered by region position."""
+
+        summary = self.stats.summary()
+
+        names = sorted(
+            self.stats.regions.bounds,
+            key=lambda name: (
+                self.stats.regions.bounds[name][0] + self.stats.regions.bounds[name][1]
+            )
+            / 2,
+        )
+
+        centers = [
+            (self.stats.regions.bounds[name][0] + self.stats.regions.bounds[name][1])
+            / 2
+            for name in names
+        ]
+
+        means = [summary[(cutoff, name)]["mean"] for name in names]
+        sems = [summary[(cutoff, name)]["sem"] for name in names]
+
+        return names, centers, means, sems
+
+    def _plot_region_names(self, cutoff, names, means, sems):
+        """Plot mean CN as a function of region name."""
+        plot_dir = self.plots_dir + "/regions"
+        os.makedirs(plot_dir, exist_ok=True)
+
+        fig, ax = plt.subplots()
+
+        x = np.arange(len(names))
+
+        ax.errorbar(
+            x,
+            means,
+            yerr=sems,
+            marker="o",
+            capsize=3,
+            linewidth=1.5,
+        )
+
+        ax.set_xticks(x)
+        ax.set_xticklabels(names, rotation=45, ha="right")
+        ax.set_xlabel("Region")
+        ax.set_ylabel("Mean coordination number")
+        ax.set_title(f"Coordination number (cutoff = {cutoff:.2f} Å)")
+        ax.grid(RC_PARAMS["axes.grid"])
+
+        self._save(fig, os.path.join(plot_dir, f"cn_by_region_{cutoff:.2f}.png"))
+
+    def _plot_z_profile(self, cutoff, centers, means, sems):
+        """Plot mean CN as a function of z-coordinate."""
+        plot_dir = self.plots_dir + "/regions"
+        os.makedirs(plot_dir, exist_ok=True)
+        fig, ax = plt.subplots()
+
+        ax.plot(centers, means, marker="o", linewidth=1.5)
+
+        ax.fill_between(
+            centers,
+            np.array(means) - np.array(sems),
+            np.array(means) + np.array(sems),
+            alpha=0.2,
+        )
+
+        ax.set_xlabel("z (Å)")
+        ax.set_ylabel("Mean coordination number")
+        ax.set_title(f"Coordination number (cutoff = {cutoff:.2f} Å)")
+        ax.grid(RC_PARAMS["axes.grid"])
+
+        self._save(fig, os.path.join(plot_dir, f"cn_vs_z_{cutoff:.2f}.png"))
+
+    def _plot_spatial_profiles(self):
+        """Generate region and z-coordinate plots for every cutoff."""
+
+        for cutoff in self._cutoff_list():
+            names, centers, means, sems = self._region_data(cutoff)
+
+            self._plot_region_names(cutoff, names, means, sems)
+            self._plot_z_profile(cutoff, centers, means, sems)
+
     def plots(self):
         self._plot_summary()
         self._plot_region()
         if self.per_file_distributions:
             self._plot_distributions()
+        self._plot_spatial_profiles()
