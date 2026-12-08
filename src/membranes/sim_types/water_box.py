@@ -4,7 +4,7 @@ from ..regions import make_region_bounds
 
 class WaterBox:
 
-    iinput_type = None
+    input_type = None
 
     oxygen_type = 1
     box = [[0, 31.1], [0, 31.1], [0, 31.1]]
