@@ -23,7 +23,7 @@ RC_PARAMS = {
 }
 
 
-class CoordinationWriter:
+class CoordinationPlotter:
     """Writes summary, distributions, README, and plots for a finished analysis."""
 
     def __init__(
@@ -153,7 +153,7 @@ class CoordinationWriter:
                         color=colors[region],
                         label=(
                             f"{region}  (mean={s['mean']:.2f}, "
-                            f"SE={s['sem']:.2f}, N={s['count']:,})"
+                            f"SE={s['sem']:.2e}, N={s['count']:,})"
                         ),
                     )
                     ax.axvline(s["mean"], color=colors[region], ls="--", lw=1.1)
@@ -229,42 +229,29 @@ class CoordinationWriter:
         """Get CN statistics ordered by region position."""
 
         summary = self.stats.summary()
-
+        bounds = self.stats.regions.bounds
         names = sorted(
-            self.stats.regions.bounds,
-            key=lambda name: (
-                self.stats.regions.bounds[name][0] + self.stats.regions.bounds[name][1]
-            )
-            / 2,
+            bounds,
+            key=lambda name: (bounds[name][0] + bounds[name][1]) / 2,
         )
-
-        centers = [
-            (self.stats.regions.bounds[name][0] + self.stats.regions.bounds[name][1])
-            / 2
-            for name in names
-        ]
-
+        centers = [(bounds[name][0] + bounds[name][1]) / 2 for name in names]
+        widths = [bounds[name][1] - bounds[name][0] for name in names]
         means = [summary[(cutoff, name)]["mean"] for name in names]
         sems = [summary[(cutoff, name)]["sem"] for name in names]
 
-        return names, centers, means, sems
+        return names, centers, widths, means, sems
 
     def _plot_region_names(self, cutoff, names, means, sems):
         """Plot mean CN as a function of region name."""
-        plot_dir = self.plots_dir + "/regions"
+        plot_dir = os.path.join(self.plots_dir, "regions")
         os.makedirs(plot_dir, exist_ok=True)
 
-        fig, ax = plt.subplots()
+        fig, ax = plt.subplots(figsize=(8, 6))
 
         x = np.arange(len(names))
 
-        ax.errorbar(
-            x,
-            means,
-            yerr=sems,
-            marker="o",
-            capsize=3,
-            linewidth=1.5,
+        ax.bar(
+            x, means, yerr=sems, capsize=3, width=0.6, linewidth=0.8, edgecolor="black"
         )
 
         ax.set_xticks(x)
@@ -272,40 +259,41 @@ class CoordinationWriter:
         ax.set_xlabel("Region")
         ax.set_ylabel("Mean coordination number")
         ax.set_title(f"Coordination number (cutoff = {cutoff:.2f} Å)")
+        ax.set_axisbelow(True)
         ax.grid(RC_PARAMS["axes.grid"])
 
         self._save(fig, os.path.join(plot_dir, f"cn_by_region_{cutoff:.2f}.png"))
 
-    def _plot_z_profile(self, cutoff, centers, means, sems):
+    def _plot_z_profile(self, cutoff, centers, widths, means, sems):
         """Plot mean CN as a function of z-coordinate."""
-        plot_dir = self.plots_dir + "/regions"
+        plot_dir = os.path.join(self.plots_dir, "regions")
         os.makedirs(plot_dir, exist_ok=True)
         fig, ax = plt.subplots()
 
-        ax.plot(centers, means, marker="o", linewidth=1.5)
-
-        ax.fill_between(
+        ax.bar(
             centers,
-            np.array(means) - np.array(sems),
-            np.array(means) + np.array(sems),
-            alpha=0.2,
+            means,
+            width=widths,
+            yerr=sems,
+            capsize=3,
+            edgecolor="black",
+            linewidth=0.8,
+            alpha=0.85,
         )
 
         ax.set_xlabel("z (Å)")
         ax.set_ylabel("Mean coordination number")
         ax.set_title(f"Coordination number (cutoff = {cutoff:.2f} Å)")
+        ax.set_axisbelow(True)
         ax.grid(RC_PARAMS["axes.grid"])
-
         self._save(fig, os.path.join(plot_dir, f"cn_vs_z_{cutoff:.2f}.png"))
 
     def _plot_spatial_profiles(self):
         """Generate region and z-coordinate plots for every cutoff."""
-
         for cutoff in self._cutoff_list():
-            names, centers, means, sems = self._region_data(cutoff)
-
+            names, centers, widths, means, sems = self._region_data(cutoff)
             self._plot_region_names(cutoff, names, means, sems)
-            self._plot_z_profile(cutoff, centers, means, sems)
+            self._plot_z_profile(cutoff, centers, widths, means, sems)
 
     def plots(self):
         self._plot_summary()
