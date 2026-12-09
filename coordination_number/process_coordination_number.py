@@ -59,7 +59,7 @@ def main():
         cutoffs=config.sim.cutoffs, regions=region_classifier
     )
 
-    writer = membranes.analysis.CoordinationWriter(
+    writer = membranes.analysis.CoordinationPlotter(
         in_dir=args.input,
         out_dir=args.output,
         stats=stats,
@@ -67,7 +67,7 @@ def main():
 
     for input_file in config.get_input_files():
 
-        oxygen_data, _, timestep = membranes.io.read_lammps_file(
+        oxygen_data, _, _ = membranes.io.read_lammps_file(
             file=input_file,
             config=config,
             extract_atom=config.sim.oxygen_type,

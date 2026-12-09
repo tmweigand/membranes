@@ -155,3 +155,47 @@ def test_read_lammps_file(monkeypatch):
     assert np.array_equal(result["positions"], np.array([[1, 2, 3]]))
     assert np.array_equal(result_domain, domain)
     assert result_timestep == timestep
+
+
+def test_molecule_center_of_mass():
+    atom_data = {
+        "id": np.array([1, 2, 3, 4]),
+        "mass": np.array([1, 1, 1, 10]),
+        "mol": np.array([1, 1, 1, 54]),
+        "type": np.array([1, 2, 1, 2]),
+        "positions": np.array(
+            [
+                [0, 0, 1],
+                [0, 0, 2],
+                [0, 0, 3],
+                [0, 0, 4],
+            ]
+        ),
+    }
+
+    result = read_lammps._molecule_center_of_mass(atom_data)
+
+    np.testing.assert_array_equal(result["id"], np.array([1, 54]))
+    np.testing.assert_array_equal(result["positions"], np.array([[0, 0, 2], [0, 0, 4]]))
+
+    atom_data = {
+        "id": np.array([1, 2, 3, 4]),
+        "mass": np.array([1, 1, 1, 10]),
+        "mol": np.array([1, 1, 1, 1]),
+        "type": np.array([1, 2, 1, 2]),
+        "positions": np.array(
+            [
+                [0, 0, 1],
+                [0, 0, 2],
+                [0, 0, 3],
+                [0, 0, 4],
+            ]
+        ),
+    }
+
+    result = read_lammps._molecule_center_of_mass(atom_data)
+
+    np.testing.assert_array_equal(result["id"], np.array([1]))
+
+    expected = (1 + 2 + 3 + 4 * 10) / (1 + 1 + 1 + 10)
+    np.testing.assert_array_equal(result["positions"], np.array([[0, 0, expected]]))
