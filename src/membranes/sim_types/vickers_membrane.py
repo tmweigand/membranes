@@ -31,7 +31,10 @@ class VickersMembrane:
         "mol": int,
         "mass": float,
         "type": np.uint8,
+        "mass": float,
         "x": float,
         "y": float,
         "z": float,
+        "v_peratompress": float,
     }
+    pressure_column = "v_peratompress"

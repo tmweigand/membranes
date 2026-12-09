@@ -2,6 +2,7 @@
 data/sample_bridges_data*/
 data/
 data_out/
+test_scripts/
 src/membranes.egg-info/
 logs/
 *.csv
