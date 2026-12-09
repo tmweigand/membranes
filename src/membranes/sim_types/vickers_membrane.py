@@ -28,7 +28,8 @@ class VickersMembrane:
     simulation_timestep = 2e-6
     data_columns = {
         "id": int,
-        "mol": float,
+        "mol": int,
+        "mass": float,
         "type": np.uint8,
         "x": float,
         "y": float,

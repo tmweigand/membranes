@@ -3,9 +3,9 @@
 ## Example commands
 
 ```bash
-python coordination_number/coordination_number.py --system vickers_membrane --input data/water_data/ --output data_out/vickers_membrane/
+python coordination_number/process_coordination_number.py --system vickers_membrane --input data/water_data/ --output data_out/vickers_membrane/
 
-python coordination_number/coordination_number.py --system xu_opls_9_ss --input <path-to-xu-data>/ --output data_out/xu_opls_9_ss/
+python coordination_number/process_coordination_number.py --system xu_opls_9_ss --input <path-to-xu-data>/ --output data_out/xu_opls_9_ss/
 ```
 
 ## Arguments
