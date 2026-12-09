@@ -78,7 +78,30 @@ def _select_atoms_by_type(atom_data, atom_type):
     }
 
 
-def _read_frame_files(file, config, extract_atom):
+def _molecule_center_of_mass(atom_data):
+    """Return the molecules and center of mass of molecules."""
+
+    mol = atom_data["mol"]
+    mass = atom_data["mass"]
+
+    # inverse maps each atom to the index of its molecule in `molecules`
+    molecules, inverse = np.unique(mol, return_inverse=True)
+
+    total_mass = np.bincount(inverse, weights=mass)
+    com = np.column_stack(
+        [
+            np.bincount(inverse, weights=mass * atom_data["positions"][:, i])
+            / total_mass
+            for i in range(3)
+        ]
+    )
+
+    data_out = {"positions": com, "id": molecules}
+
+    return data_out
+
+
+def _read_frame_files(file, config, extract_atom, return_molecules=False):
 
     _check_input_path(file)
 
@@ -93,6 +116,9 @@ def _read_frame_files(file, config, extract_atom):
         atom_data = _select_atoms_by_type(atom_data, extract_atom)
 
     atom_data = _group_coordinates(atom_data)
+
+    if return_molecules:
+        atom_data = _molecule_center_of_mass(atom_data)
 
     return atom_data, domain, timestep
 
@@ -204,12 +230,14 @@ def _read_lammps_data_files(file, config, extract_atom):
     return atom_data, domain, timestep
 
 
-def read_lammps_file(file, config, extract_atom=None):
+def read_lammps_file(file, config, extract_atom=None, return_molecules=False):
     if config.sim.input_type == "LAMMPS.dat":
         atom_data, domain, timestep = _read_lammps_data_files(
             file, config, extract_atom
         )
     else:
-        atom_data, domain, timestep = _read_frame_files(file, config, extract_atom)
+        atom_data, domain, timestep = _read_frame_files(
+            file, config, extract_atom, return_molecules
+        )
 
     return atom_data, domain, timestep
